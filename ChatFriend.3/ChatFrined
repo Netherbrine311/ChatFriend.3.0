@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🔒 CyberPeer: Ultra Secure P2P Network</title>
+    <!-- PeerJS для P2P связи -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        
+        :root {
+            --accent: #20f3a0;
+            --accent-glow: rgba(32, 243, 160, 0.3);
+            --bg-grad: linear-gradient(135deg, #0f1015 0%, #1a1c24 100%);
+            --panel-bg: rgba(22, 23, 27, 0.75);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text: #f2f3f5;
+            --text-muted: #949ba4;
+            --msg-me: rgba(32, 243, 160, 0.12);
+            --msg-other: rgba(43, 45, 49, 0.7);
+            --font-size: 14px;
+        }
+
+        /* Цветовые темы */
+        body.theme-blue {
+            --accent: #00bfff;
+            --accent-glow: rgba(0, 191, 255, 0.3);
+            --msg-me: rgba(0, 191, 255, 0.12);
+        }
+        body.theme-red {
+            --accent: #ff4757;
+            --accent-glow: rgba(255, 71, 87, 0.3);
+            --msg-me: rgba(255, 71, 87, 0.12);
+        }
+        body.theme-purple {
+            --accent: #b537f2;
+            --accent-glow: rgba(181, 55, 242, 0.3);
+            --msg-me: rgba(181, 55, 242, 0.12);
+        }
+        body.theme-light {
+            --bg-grad: linear-gradient(135deg, #eef2f3 0%, #8e9eab 100%);
+            --panel-bg: rgba(255, 255, 255, 0.85);
+            --border-color: rgba(0, 0, 0, 0.1);
+            --text: #2c3e50;
+            --text-muted: #7f8c8d;
+            --msg-other: rgba(0, 0, 0, 0.05);
+        }
+
+        body {
+            background: var(--bg-grad);
+            color: var(--text);
+            display: flex;
+            height: 100vh;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            position: relative;
+            font-size: var(--font-size);
+        }
+
+        /* --- Кинематографичное ИНТРО --- */
+        #intro-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: #050508;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            transition: opacity 1s ease, visibility 1s;
+        }
+        #intro-screen.hide { opacity: 0; visibility: hidden; }
+        
+        .intro-logo {
+            width: 100px; height: 100px;
+            stroke: var(--accent);
+            fill: none;
+            stroke-width: 2;
+            stroke-dasharray: 400;
+            stroke-dashoffset: 400;
+            animation: drawLogo 3s ease forwards;
+            filter: drop-shadow(0 0 15px var(--accent));
+        }
+        .intro-title {
+            font-size: 3rem;
+            font-weight: 900;
+            letter-spacing: 6px;
+            color: #fff;
+            margin-top: 20px;
+            text-transform: uppercase;
+            text-shadow: 0 0 20px var(--accent-glow);
+            opacity: 0;
+            animation: fadeInText 1s ease 1.5s forwards;
+        }
+        .intro-sub {
+            color: var(--accent);
+            font-family: monospace;
+            margin-top: 10px;
+            font-size: 1rem;
+            opacity: 0;
+            animation: fadeInText 1s ease 2.2s forwards;
+        }
+        .intro-btn {
+            margin-top: 40px;
+            padding: 12px 30px;
+            background: transparent;
+            border: 2px solid var(--accent);
+            color: var(--accent);
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 4px;
+            opacity: 0;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            animation: fadeInText 1s ease 3s forwards;
+            transition: all 0.3s;
+        }
+        .intro-btn:hover { background: var(--accent); color: #000; box-shadow: 0 0 20px var(--accent); }
+
+        @keyframes drawLogo { to { stroke-dashoffset: 0; } }
+        @keyframes fadeInText { to { opacity: 1; } }
+
+        /* --- Основной Интерфейс --- */
+        #bg-canvas, #confetti-canvas {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 1;
+        }
+        #confetti-canvas { z-index: 999; }
+
+        #chat-container {
+            width: 100%; max-width: 1100px; height: 95vh;
+            background: var(--panel-bg);
+            backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border-color); border-radius: 16px;
+            display: flex; overflow: hidden;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            z-index: 10; position: relative;
+        }
+
+        /* Левая панель (Основная зона чата) */
+        .main-chat-area { flex: 1; display: flex; flex-direction: column; border-right: 1px solid var(--border-color); }
+
+        /* Правая панель (Настройки, пины, эмодзи) */
+        .side-panel { width: 320px; background: rgba(15, 16, 20, 0.4); display: flex; flex-direction: column; border-left: 1px solid var(--border-color); }
+
+        /* Верхний статус-бар */
+        #header {
+            padding: 12px 20px; background: rgba(0,0,0,0.2);
+            border-bottom: 1px solid var(--border-color);
+            display: flex; justify-content: space-between; align-items: center;
+            flex-wrap: wrap; gap: 10px;
+        }
+        .stats-grid { display: flex; gap: 15px; font-size: 0.8rem; font-family: monospace; color: var(--text-muted); }
+        .stats-item { display: flex; align-items: center; gap: 5px; }
+        .stats-item.online { color: var(--accent); text-shadow: 0 0 5px var(--accent-glow); }
+
+        /* Закрепленное сообщение */
+        #pinned-area {
+            background: rgba(0,0,0,0.15); padding: 8px 15px;
+            border-bottom: 1px solid var(--border-color);
+            display: none; justify-content: space-between; align-items: center;
+            font-size: 0.85rem; border-left: 3px solid var(--accent);
+        }
+
+        /* Коннект-панель */
+        #connection-panel { padding: 15px; display: flex; flex-direction: column; gap: 10px; background: rgba(0,0,0,0.1); border-bottom: 1px solid var(--border-color); }
+        .row { display: flex; gap: 10px; align-items: center; }
+        .row span { width: 110px; color: var(--text-muted); font-size: 0.85rem; }
+        .input-group { flex: 1; display: flex; background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; }
+        .input-group input { flex: 1; padding: 6px 10px; background: transparent; border: none; color: #fff; outline: none; font-size: 0.85rem; }
+        
+        button {
+            padding: 7px 14px; background: var(--accent); color: #000; font-weight: 600;
+            border: none; border-radius: 6px; cursor: pointer; transition: all 0.2s;
+            position: relative; overflow: hidden; font-size: 0.85rem;
+        }
+        button:hover { opacity: 0.9; box-shadow: 0 0 10px var(--accent-glow); }
+        button.secondary { background: rgba(255,255,255,0.08); color: var(--text); border: 1px solid var(--border-color); }
+
+        /* Область сообщений */
+        #messages-wrapper { flex: 1; position: relative; overflow: hidden; }
+        #messages { height: 100%; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+        
+        .msg {
+            background: var(--msg-other); border: 1px solid var(--border-color);
+            padding: 10px 14px; border-radius: 12px; max-width: 75%; width: fit-content;
+            word-break: break-word; position: relative; animation: msgSlide 0.3s cubic-bezier(0.1, 0.8, 0.2, 1) forwards;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .msg.me { align-self: flex-end; background: var(--msg-me); border-right: 3px solid var(--accent); }
+        .msg.system { align-self: center; background: rgba(0, 0, 0, 0.3); border: none; color: var(--text-muted); font-size: 0.8rem; text-align: center; }
+        
+        .msg-meta { display: flex; justify-content: space-between; align-items: center; gap: 15px; font-size: 0.7rem; color: var(--text-muted); margin-bottom: 4px; }
+        .msg-user { font-weight: bold; }
+        
+        /* Реакции */
+        .reactions-bar { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+        .react-badge { background: rgba(255,255,255,0.05); padding: 2px 6px; border-radius: 10px; font-size: 0.75rem; cursor: pointer; border: 1px solid transparent; }
+        .react-badge:hover { background: rgba(255,255,255,0.1); }
+        .react-badge.active { border-color: var(--accent); background: rgba(32, 243, 160, 0.1); }
+
+        /* Контекстные кнопки над сообщениями по наведению / клику */
+        .msg-actions { display: none; position: absolute; top: -15px; right: 10px; background: #1e1f22; border: 1px solid var(--border-color); border-radius: 6px; padding: 2px; gap: 2px; z-index: 10; }
+        .msg:hover .msg-actions { display: flex; }
+        .action-icon { padding: 2px 6px; font-size: 0.75rem; cursor: pointer; color: var(--text-muted); border-radius: 4px; }
+        .action-icon:hover { background: rgba(255,255,255,0.1); color: #fff; }
+
+        /* Поле ввода */
+        #input-area { padding: 15px; background: rgba(0,0,0,0.15); display: flex; gap: 10px; align-items: center; border-top: 1px solid var(--border-color); }
+        #msgInput { flex: 1; background: rgba(0,0,0,0.2); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; color: #fff; outline: none; }
+        #msgInput:focus { border-color: var(--accent); }
+        
+        /* Сайдбар табы и контент */
+        .sidebar-header { display: flex; border-bottom: 1px solid var(--border-color); }
+        .tab-btn { flex: 1; padding: 12px; background: transparent; color: var(--text-muted); border: none; border-radius: 0; cursor: pointer; font-weight: normal; }
+        .tab-btn.active { color: var(--accent); border-bottom: 2px solid var(--accent); background: rgba(255,255,255,0.02); font-weight: bold; }
+        .tab-content { flex: 1; overflow-y: auto; padding: 15px; display: none; }
+        .tab-content.active { display: block; }
+
+        /* Настройки формы */
+        .setting-item { margin-bottom: 15px; display: flex; flex-direction: column; gap: 6px; }
+        .setting-item label { font-size: 0.8rem; color: var(--text-muted); }
+        .setting-item select, .setting-item input[type="text"] { width: 100%; padding: 8px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: #fff; outline: none; }
+        
+        /* Сетка эмодзи */
+        .emoji-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; max-height: 300px; overflow-y: auto; }
+        .emoji-grid span { font-size: 1.3rem; text-align: center; cursor: pointer; padding: 4px; border-radius: 4px; transition: transform 0.1s; }
+        .emoji-grid span:hover { background: rgba(255,255,255,0.1); transform: scale(1.1); }
+
+        /* Поиск */
+        #searchBox { width: 100%; padding: 8px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: #fff; margin-bottom: 10px; outline: none; }
+
+        /* Медиаплееры встроенные */
+        .media-preview { max-width: 100%; border-radius: 8px; margin-top: 8px; display: block; max-height: 240px; border: 1px solid var(--border-color); }
+        .file-box { background: rgba(0,0,0,0.2); padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-color); margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+        .file-info { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--accent); font-size: 0.85rem; }
+        .progress-bar { width: 100%; height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; overflow: hidden; position: relative; }
+        .progress-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.1s; }
+
+        /* Кастомный контекстное меню (ПКМ) */
+        #context-menu { position: fixed; background: #1e1f22; border: 1px solid var(--border-color); border-radius: 6px; padding: 5px 0; z-index: 1000; display: none; box-shadow: 0 10px 20px rgba(0,0,0,0.5); }
+        #context-menu div { padding: 6px 15px; cursor: pointer; font-size: 0.85rem; color: var(--text); }
+        #context-menu div:hover { background: var(--accent); color: #000; }
+
+        /* Анимации */
+        @keyframes msgSlide { from { opacity: 0; transform: translateY(12px); filter: blur(2px); } to { opacity: 1; transform: translateY(0); filter: blur(0); } }
+        
+        /* Аватары */
+        .avatar { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 1px solid var(--accent); background: #333; }
+        .avatar-preview-container { display: flex; align-items: center; gap: 15px; }
+
+        /* Хелперы */
+        .hidden { display: none !important; }
+        #drag-overlay { position: absolute; top:0; left:0; width:100%; height:100%; background: rgba(32, 243, 160, 0.15); border: 2px dashed var(--accent); z-index: 99; display: none; justify-content: center; align-items: center; font-size: 1.5rem; font-weight: bold; pointer-events: none; }
+
+        /* Ripple эффект для кнопок */
+        .ripple { position: absolute; background: rgba(255,255,255,0.3); border-radius: 50%; transform: scale(0); animation: rippleEffect 0.5s linear; pointer-events: none; }
+        @keyframes rippleEffect { to { transform: scale(4); opacity: 0; } }
+
+        @media(max-width: 900px) {
+            #chat-container { height: 100vh; border-radius: 0; }
+            .side-panel { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- Экран заставки (Intro) -->
+<div id="intro-screen">
+    <svg class="intro-logo" viewBox="0 0 100 100">
+        <path d="M50 15 L80 35 L80 65 L50 85 L20 65 L20 35 Z M50 15 L50 85 M20 35 L80 65 M20 65 L80 35"/>
+    </svg>
+    <div class="intro-title">CyberPeer</div>
+    <div class="intro-sub">> Инициализация безопасного P2P протокола... OK</div>
+    <button class="intro-btn" onclick="startApp()">Вход в терминал</button>
+</div>
+
+<canvas id="bg-canvas"></canvas>
+<canvas id="confetti-canvas"></canvas>
+
+<div id="chat-container">
+    <!-- Левое основное рабочее пространство -->
+    <div class="main-chat-area" id="drop-zone">
+        <div id="drag-overlay">Перетащите файлы сюда 📂</div>
+        
+        <!-- Верхняя инфо-панель -->
+        <div id="header">
+            <div class="stats-grid">
+                <div class="stats-item" id="stat-status">🔴 Отключено</div>
+                <div class="stats-item" id="stat-ping">📶 Ping: -- ms</div>
+                <div class="stats-item" id="stat-count">💬 Сообщений: 0</div>
+                <div class="stats-item" id="stat-traffic">📦 Передано: 0 MB</div>
+                <div class="stats-item" id="stat-time">⏱️ Время: 00:00:00</div>
+            </div>
+        </div>
+
+        <!-- Область закрепленного сообщения -->
+        <div id="pinned-area">
+            <span id="pinned-text">Закрепленное сообщение появится здесь...</span>
+            <span class="action-icon" onclick="unpinMessage()">❌</span>
+        </div>
+        
+        <!-- Сетевая панель подключения -->
+        <div id="connection-panel">
+            <div class="row">
+                <span>Имя и Статус:</span>
+                <div class="input-group" style="flex:2;"><input type="text" id="usernameInput" value="CyberUser"></div>
+                <div class="input-group"><input type="text" id="statusMsgInput" value="В сети" placeholder="Статус"></div>
+                <button id="reconnectBtn" class="secondary">🔄 Линия</button>
+            </div>
+            <div class="row">
+                <span>Твой ID (клик):</span>
+                <div class="input-group">
+                    <input type="text" id="myIdDisplay" readonly onclick="copyId()" style="cursor:pointer; font-weight:bold; font-family:monospace;">
+                </div>
+            </div>
+            <div class="row">
+                <span>ID Собеседника:</span>
+                <div class="input-group"><input type="text" id="peerIdInput" placeholder="Вставьте room-xxxxxx..."></div>
+                <button id="connectBtn">Линк</button>
+            </div>
+            <div class="row">
+                <span>AES-256 Ключ:</span>
+                <div class="input-group">
+                    <input type="password" id="cryptoKeyInput" value="SecretPass123">
+                </div>
+                <button class="secondary" onclick="togglePasswordVisibility()" id="togglePassBtn">👁️</button>
+                <button class="secondary" onclick="generateRandomKey()" title="Случайный ключ">🎲</button>
+                <button class="secondary" onclick="copyCryptoKey()" title="Копировать ключ">📋</button>
+            </div>
+        </div>
+
+        <!-- Лента сообщений -->
+        <div id="messages-wrapper">
+            <div id="messages"></div>
+        </div>
+        
+        <!-- Нижняя зона отправки -->
+        <div id="input-area">
+            <button class="secondary" onclick="document.getElementById('hiddenFileInput').click()">📎</button>
+            <input type="file" id="hiddenFileInput" style="display:none;">
+            <input type="text" id="msgInput" placeholder="Подключите терминал для отправки..." disabled>
+            <button id="sendBtn" disabled>Отправить</button>
+        </div>
+    </div>
+
+    <!-- Правая сайдбар-панель -->
+    <div class="side-panel">
+        <div class="sidebar-header">
+            <button class="tab-btn active" onclick="switchTab('tab-settings')">Настройки</button>
+            <button class="tab-btn" onclick="switchTab('tab-tools')">Инструменты</button>
+        </div>
+
+        <!-- Таб: Настройки -->
+        <div id="tab-settings" class="tab-content active">
+            <div class="setting-item">
+                <label>Аватар пользователя</label>
+                <div class="avatar-preview-container">
+                    <img id="avatarPreview" class="avatar" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23949ba4'><circle cx='12' cy='8' r='4'/><path d='M2 20c0-4 4-7 10-7s10 3 10 7'/></svg>">
+                    <button class="secondary" onclick="document.getElementById('avatarFileInput').click()">Выбрать</button>
+                    <input type="file" id="avatarFileInput" accept="image/*" style="display:none;">
+                </div>
+            </div>
+            <div class="setting-item">
+                <label>Цвет никнейма</label>
+                <input type="color" id="nickColorInput" value="#20f3a0" style="width:100%; height:35px; border:none; background:transparent; cursor:pointer;">
+            </div>
+            <div class="setting-item">
+                <label>Тема оформления</label>
+                <select id="setting-theme">
+                    <option value="theme-green">Кибер-Зеленый</option>
+                    <option value="theme-blue">Неоново-Синий</option>
+                    <option value="theme-red">Тревожно-Красный</option>
+                    <option value="theme-purple">Матрично-Фиолетовый</option>
+                    <option value="theme-light">Светлый режим</option>
+                </select>
+            </div>
+            <div class="setting-item">
+                <label>Размер шрифта</label>
+                <select id="setting-fontsize">
+                    <option value="13px">Мелкий</option>
+                    <option value="15px" selected>Стандартный</option>
+                    <option value="18px">Крупный</option>
+                </select>
+            </div>
+            <div class="setting-item">
+                <label><input type="checkbox" id="cfg-anim" checked> Включить анимации (частицы)</label>
+            </div>
+            <div class="setting-item">
+                <label><input type="checkbox" id="cfg-audio" checked> Звуковые эффекты</label>
+            </div>
+            <div class="setting-item">
+                <label><input type="checkbox" id="cfg-notify" checked> Браузерные уведомления</label>
+            </div>
+            <div class="setting-item">
+                <label><input type="checkbox" id="cfg-showtime" checked> Отображать время</label>
+            </div>
+            <div class="setting-item" style="margin-top:20px;">
+                <button class="secondary" style="width:100%; margin-bottom:8px;" onclick="clearHistory()">🧹 Очистить историю</button>
+                <button class="secondary" style="width:100%; margin-bottom:8px;" onclick="exportHistory()">📤 Экспорт истории JSON</button>
+                <button class="secondary" style="width:100%;" onclick="document.getElementById('importFileInput').click()">📥 Импорт истории</button>
+                <input type="file" id="importFileInput" accept=".json" style="display:none;">
+            </div>
+        </div>
+
+        <!-- Таб: Утилиты / Эмодзи -->
+        <div id="tab-tools" class="tab-content">
+            <input type="text" id="searchBox" placeholder="Поиск сообщений...">
+            <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin-bottom:8px;">Быстрые Эмодзи (>100 шт):</label>
+            <div class="emoji-grid" id="emojiGrid"></div>
+            
+            <div style="margin-top:20px; display:flex; flex-direction:column; gap:8px;">
+                <label style="font-size:0.8rem; color:var(--text-muted);">Быстрые макросы:</label>
+                <button class="secondary" onclick="triggerGeo()">📍 Отправить локацию</button>
+                <button class="secondary" onclick="execCommand('/roll')">🎲 Бросить кубик (/roll)</button>
+                <button class="secondary" onclick="execCommand('/shrug')">🤷 Пожать плечами (/shrug)</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Кастомное контекстное меню -->
+<div id="context-menu">
+    <div onclick="copySelectedText()">Скопировать текст</div>
+</div>
+
+<script>
+    // --- Глобальное состояние приложения ---
+    let appStarted = false;
+    let peer = null, conn = null;
+    let totalMessages = 0, totalBytesTransferred = 0;
+    let sessionStartTime = Date.now();
+    let replyTargetId = null;
+    let userAvatarBase64 = "";
+    let history = [];
+
+    // Базовый набор из 100+ эмодзи
+    const emojis = ["👍","❤️","😂","🔥","😎","🎉","👀","🚀","💡","💩","✨","💯","👏","🙌","🙏","🤝","⭐","🌟","💥","⚡","🌀","🎵","🎨","🎬","💻","📱","🔒","🔑","🛡️","🤖","👾","🛸","🎃","👻","👑","💎","💰","🍕","🍔","🍟","☕","🍺","🍷","🥤","🌍","🪐","🌋","🏝️","🏔️","🏎️","🚲","✈️","⏰","📅","📝","📌","📥","📤","💬","🔔","🔇","🔍","❤️‍🔥","💔","✔️","❌","⚠️","🛑","ℹ️","📢","🎵","🐱","🐶","🦁","🦊","🐻","🐼","🐨","🐯","🐲","🌵","🌲","🌴","🌸","🌹","🌻","🍀","🍂","🍁","❄️","🔥","💧","☀️","🌙","⭐","☁️","⚡","🌈","🌊"];
+
+    // --- Инициализация Web Audio API ---
+    let audioCtx = null;
+    function initAudio() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    function playSound(frequency, type = 'sine', duration = 0.15) {
+        if (!document.getElementById('cfg-audio').checked || !audioCtx) return;
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + duration);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + duration);
+    }
+
+    // --- Криптомодуль (AES-GCM) ---
+    async function deriveKey(password) {
+        const enc = new TextEncoder();
+        const material = await window.crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+        return window.crypto.subtle.deriveKey(
+            { name: "PBKDF2", salt: enc.encode("CyberSystemSalt"), iterations: 80000, hash: "SHA-256" },
+            material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+        );
+    }
+    async function encryptPayload(text, password) {
+        const key = await deriveKey(password);
+        const iv = window.crypto.getRandomValues(new Uint8Array(12));
+        const encrypted = await window.crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, new TextEncoder().encode(text));
+        return {
+            cipher: btoa(String.fromCharCode(...new Uint8Array(encrypted))),
+            iv: btoa(String.fromCharCode(...iv))
+        };
+    }
+    async function decryptPayload(packed, password) {
+        try {
+            const key = await deriveKey(password);
+            const iv = new Uint8Array(atob(packed.iv).split("").map(c => c.charCodeAt(0)));
+            const cipher = new Uint8Array(atob(packed.cipher).split("").map(c => c.charCodeAt(0)));
+            const decrypted = await window.crypto.subtle.decrypt({ name: "AES-GCM", iv: iv }, key, cipher);
+            return new TextDecoder().decode(decrypted);
+        } catch(e) {
+            throw new Error("Bad Crypto Key");
+        }
+    }
+
+    // --- Анимации Фона (Анимированные частицы) ---
+    const bgCanvas = document.getElementById('bg-canvas');
+    const bgCtx = bgCanvas.getContext('2d');
+    let bgParticles = [];
+    function resizeBg() { bgCanvas.width = window.innerWidth; bgCanvas.height = window.innerHeight; }
+    window.addEventListener('resize', resizeBg); resizeBg();
+
+    function initBgParticles() {
+        bgParticles = [];
+        for(let i=0; i<40; i++) {
+            bgParticles.push({
+                x: Math.random()*bgCanvas.width, y: Math.random()*bgCanvas.height,
+                vx: (Math.random()-0.5)*0.8, vy: (Math.random()-0.5)*0.8, r: Math.random()*2+1
+            });
+        }
+    }
+    function drawBg() {
+        bgCtx.clearRect(0,0,bgCanvas.width,bgCanvas.height);
+        if(!document.getElementById('cfg-anim').checked) return;
+        const color = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#20f3a0';
+        bgCtx.fillStyle = color; bgCtx.strokeStyle = color;
+        bgParticles.forEach(p => {
+            p.x += p.vx; p.y += p.vy;
+            if(p.x<0 || p.x>bgCanvas.width) p.vx *= -1;
+            if(p.y<0 || p.y>bgCanvas.height) p.vy *= -1;
+            bgCtx.beginPath(); bgCtx.arc(p.x, p.y, p.r, 0, Math.PI*2); bgCtx.fill();
+        });
+        requestAnimationFrame(drawBg);
+    }
+
+    // --- Конфетти ---
+    const confCanvas = document.getElementById('confetti-canvas');
+    const confCtx = confCanvas.getContext('2d');
+    let confParticles = [];
+    function runConfetti() {
+        confCanvas.width = window.innerWidth; confCanvas.height = window.innerHeight;
+        confParticles = [];
+        for(let i=0; i<70; i++) {
+            confParticles.push({
+                x: Math.random()*confCanvas.width, y: Math.random()*confCanvas.height - confCanvas.height,
+                vy: Math.random()*3+2, vx: Math.random()*4-2, size: Math.random()*6+4,
+                color: `hsl(${Math.random()*360}, 80%, 60%)`
+            });
+        }
+        animateConfetti();
+    }
+    function animateConfetti() {
+        if(confParticles.length === 0) return;
+        confCtx.clearRect(0,0,confCanvas.width,confCanvas.height);
+        let active = false;
+        confParticles.forEach(p => {
+            p.y += p.vy; p.x += p.vx;
+            if(p.y < confCanvas.height) active = true;
+            confCtx.fillStyle = p.color;
+            confCtx.fillRect(p.x, p.y, p.size, p.size);
+        });
+        if(active) requestAnimationFrame(animateConfetti);
+        else confCtx.clearRect(0,0,confCanvas.width,confCanvas.height);
+    }
+
+    // --- Запуск приложения после интро ---
+    function startApp() {
+        document.getElementById('intro-screen').classList.add('hide');
+        initAudio();
+        initBgParticles();
+        drawBg();
+        loadSettings();
+        initPeer();
+        requestNotificationPermission();
+        appStarted = true;
+    }
+
+    function requestNotificationPermission() {
+        if ("Notification" in window && Notification.permission === "default") {
+            Notification.requestPermission();
+        }
+    }
+
+    // --- Основная P2P Логика ---
+    function initPeer() {
+        if (peer) peer.destroy();
+        const myId = 'room-' + Math.floor(Math.random()*900000 + 100000);
+        document.getElementById('myIdDisplay').value = myId;
+
+        peer = new Peer(myId);
+        peer.on('open', () => {
+            document.getElementById('stat-status').textContent = "🟢 Ожидание линка";
+            document.getElementById('stat-status').className = "stats-item online";
+        });
+        peer.on('connection', (connection) => {
+            if(conn) conn.close();
+            bindConnectionEvents(connection);
+        });
+        peer.on('error', (err) => {
+            appendSystemMessage("Сетевой сбой: " + err.type);
+        });
+    }
+
+    document.getElementById('connectBtn').addEventListener('click', () => {
+        const id = document.getElementById('peerIdInput').value.trim();
+        if(!id) return;
+        document.getElementById('stat-status').textContent = "🟡 Коннект...";
+        const connection = peer.connect(id);
+        bindConnectionEvents(connection);
+    });
+
+    document.getElementById('reconnectBtn').addEventListener('click', initPeer);
+
+    function bindConnectionEvents(connection) {
+        conn = connection;
+        conn.on('open', () => {
+            document.getElementById('stat-status').textContent = "🟢 Соединено";
+            document.getElementById('msgInput').disabled = false;
+            document.getElementById('sendBtn').disabled = false;
+            document.getElementById('msgInput').placeholder = "Введите текст сообщения...";
+            playSound(587.33, 'sine', 0.3); // Ре
+            runConfetti();
+            
+            // Валидация крипто-ключей синхронизационным пакетом
+            sendPacket({ type: 'crypto-check', val: cryptoCheckHash(document.getElementById('cryptoKeyInput').value) });
+        });
+
+        conn.on('data', async (raw) => {
+            let data;
+            try { data = JSON.parse(raw); } catch(e) { return; }
+            
+            // Подсчет трафика
+            totalBytesTransferred += raw.length;
+            updateStatsUI();
+
+            // Обработка служебных пакетов
+            if(data.type === 'ping') { sendPacket({ type: 'pong', ts: data.ts }); return; }
+            if(data.type === 'pong') { document.getElementById('stat-ping').textContent = `📶 Ping: ${Date.now() - data.ts} ms`; return; }
+            if(data.type === 'crypto-check') {
+                if (data.val !== cryptoCheckHash(document.getElementById('cryptoKeyInput').value)) {
+                    appendSystemMessage("🚫 Разрыв связи: Ключи шифрования AES не совпадают!");
+                    playSound(150, 'sawtooth', 0.5);
+                    if(conn) conn.close();
+                }
+                return;
+            }
+
+            // Дешифрация защищенных пакетов (сообщения, файлы, реакции, пины)
+            let decrypted;
+            try {
+                decrypted = await decryptPayload(data.payload, document.getElementById('cryptoKeyInput').value);
+            } catch(e) {
+                appendSystemMessage("⚠️ Ошибка расшифровки. Проверьте ваш AES-ключ!");
+                if(conn) conn.close();
+                return;
+            }
+
+            const payloadObj = JSON.parse(decrypted);
+
+            if(data.subType === 'chat') {
+                appendChatMessage(payloadObj);
+                triggerNotification(payloadObj.sender, payloadObj.text);
+            } else if(data.subType === 'react') {
+                applyReactionDOM(payloadObj.msgId, payloadObj.reaction, payloadObj.user);
+            } else if(data.subType === 'delete') {
+                deleteMessageDOM(payloadObj.msgId);
+            } else if(data.subType === 'pin') {
+                pinMessageDOM(payloadObj.text, false);
+            }
+        });
+
+        conn.on('close', () => {
+            document.getElementById('stat-status').textContent = "🔴 Отключено";
+            document.getElementById('stat-status').className = "stats-item";
+            document.getElementById('msgInput').disabled = true;
+            document.getElementById('sendBtn').disabled = true;
+            appendSystemMessage("Канал связи закрыт удаленной стороной.");
+        });
+    }
+
+    // --- Пакетный движок трансляции ---
+    function sendPacket(obj) {
+        if(conn && conn.open) {
+            const raw = JSON.stringify(obj);
+            conn.send(raw);
+            totalBytesTransferred += raw.length;
+            updateStatsUI();
+        }
+    }
+
+    async function sendSecurePacket(subType, innerObj) {
+        if(!conn || !conn.open) return;
+        const secretKey = document.getElementById('cryptoKeyInput').value;
+        const encData = await encryptPayload(JSON.stringify(innerObj), secretKey);
+        sendPacket({ type: 'secure', subType: subType, payload: encData });
+    }
+
+    function cryptoCheckHash(str) {
+        let hash = 0;
+        for (let i = 0; i < str.length; i++) { hash = (hash << 5) - hash + str.charCodeAt(i); hash |= 0; }
+        return hash.toString();
+    }
+
+    // --- Логика отправки сообщений ---
+    async function fireMessage() {
+        const inp = document.getElementById('msgInput');
+        let text = inp.value.trim();
+        if(!text) return;
+
+        inp.value = '';
+        
+        // Команды
+        if (text.startsWith('/')) {
+            if (text === '/roll') { text = `🎲 Выброшено число: ${Math.floor(Math.random()*6)+1}`; }
+            else if (text === '/time') { text = `⏰ Текущее время терминала: ${new Date().toLocaleTimeString()}`; }
+            else if (text === '/shrug') { text = `🤷 shrug: ¯\\_(ツ)_/¯`; }
+            else {
+                appendSystemMessage("Неизвестная команда. Доступны: /roll, /time, /shrug");
+                return;
+            }
+        }
+
+        const msgObj = {
+            id: 'msg-' + Date.now() + Math.random().toString(36).substr(2,4),
+            sender: document.getElementById('usernameInput').value,
+            color: document.getElementById('nickColorInput').value,
+            avatar: userAvatarBase64,
+            text: text,
+            ts: Date.now(),
+            replyTo: replyTargetId
+        };
+
+        // Локальное отображение
+        appendChatMessage(msgObj, true);
+        
+        // Передача пиру
+        await sendSecurePacket('chat', msgObj);
+        
+        // Очистить реплай
+        cancelReply();
+        playSound(440, 'sine', 0.1);
+    }
+
+    document.getElementById('sendBtn').addEventListener('click', fireMessage);
+    document.getElementById('msgInput').addEventListener('keypress', (e) => { if(e.key === 'Enter') fireMessage(); });
+
+    // --- Отрендерить сообщение в DOM ---
+    function appendChatMessage(obj, isMe = false) {
+        totalMessages++;
+        updateStatsUI();
+
+        const wrap = document.getElementById('messages');
+        const m = document.createElement('div');
+        m.className = `msg ${isMe ? 'me' : ''}`;
+        m.id = obj.id;
+        m.setAttribute('data-text', obj.text);
+
+        // Сборка метаданных
+        const timeStr = document.getElementById('cfg-showtime').checked ? new Date(obj.ts).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '';
+        const avHtml = obj.avatar ? `<img class="avatar" src="${obj.avatar}">` : `<div class="avatar" style="display:inline-block; background:#555;"></div>`;
+        
+        let replyHeader = '';
+        if (obj.replyTo) {
+            replyHeader = `<div style="font-size:0.75rem; background:rgba(0,0,0,0.2); padding:4px; border-radius:4px; margin-bottom:5px; border-left:2px solid var(--accent)">↩️ Ответ на сообщение</div>`;
+        }
+
+        m.innerHTML = `
+            ${replyHeader}
+            <div class="msg-meta">
+                <div style="display:flex; align-items:center; gap:5px;">
+                    ${avHtml}
+                    <span class="msg-user" style="color:${obj.color}">${escapeHtml(obj.sender)}</span>
+                </div>
+                <span style="font-family:monospace;">${timeStr}</span>
+            </div>
+            <div class="msg-content" style="white-space: pre-wrap;"></div>
+            <div class="reactions-bar"></div>
+            <div class="msg-actions">
+                <span class="action-icon" onclick="initiateReply('${obj.id}')" title="Ответить">↩️</span>
+                <span class="action-icon" onclick="broadcastPin('${obj.id}')" title="Закрепить">📌</span>
+                ${isMe ? `<span class="action-icon" onclick="broadcastDelete('${obj.id}')" title="Удалить">🗑️</span>` : ''}
+            </div>
+        `;
+
+        // Парсинг содержимого: текст или файловый объект
+        const bodyNode = m.querySelector('.msg-content');
+        if(obj.text.startsWith('DATA_FILE:')) {
+            try {
+                const fileData = JSON.parse(obj.text.replace('DATA_FILE:', ''));
+                renderFilePayload(bodyNode, fileData);
+            } catch(e) { bodyNode.textContent = obj.text; }
+        } else {
+            bodyNode.textContent = obj.text;
+        }
+
+        wrap.appendChild(m);
+        wrap.scrollTop = wrap.scrollHeight;
+
+        // Сохранение в историю
+        history.push({ isMe, obj });
+        saveHistoryToStorage();
+    }
+
+    function renderFilePayload(container, file) {
+        const sizeStr = (file.size / (1024*1024)).toFixed(2) + " MB";
+        let mediaHtml = '';
+
+        if(file.type.startsWith('image/')) {
+            mediaHtml = `<img src="${file.base64}" class="media-preview" style="animation: msgSlide 0.5s ease;">`;
+        } else if(file.type.startsWith('video/')) {
+            mediaHtml = `<video src="${file.base64}" controls class="media-preview"></video>`;
+        } else if(file.type.startsWith('audio/')) {
+            mediaHtml = `<audio src="${file.base64}" controls style="margin-top:5px; width:100%;"></audio>`;
+        }
+
+        container.innerHTML = `
+            <div class="file-box">
+                <a href="${file.base64}" download="${file.name}" class="file-info">
+                    <span>📄</span>
+                    <span style="font-weight:bold; text-decoration:underline;">${escapeHtml(file.name)}</span>
+                    <span style="color:var(--text-muted); font-size:0.75rem;">(${sizeStr})</span>
+                </a>
+                ${mediaHtml}
+            </div>
+        `;
+    }
+
+    function appendSystemMessage(text) {
+        const wrap = document.getElementById('messages');
+        const m = document.createElement('div');
+        m.className = "msg system";
+        m.textContent = text;
+        wrap.appendChild(m);
+        wrap.scrollTop = wrap.scrollHeight;
+    }
+
+    // --- Функционал Ответов ---
+    function initiateReply(id) {
+        replyTargetId = id;
+        document.getElementById('msgInput').placeholder = `↩️ Ответить на сообщение [${id}]...`;
+        document.getElementById('msgInput').focus();
+    }
+    function cancelReply() {
+        replyTargetId = null;
+        document.getElementById('msgInput').placeholder = "Введите текст сообщения...";
+    }
+
+    // --- Функционал Закрепления (Pin) ---
+    function broadcastPin(id) {
+        const node = document.getElementById(id);
+        if(!node) return;
+        const txt = node.getAttribute('data-text');
+        pinMessageDOM(txt, true);
+    }
+    function pinMessageDOM(text, broadcast = false) {
+        const area = document.getElementById('pinned-area');
+        area.style.display = 'flex';
+        document.getElementById('pinned-text').textContent = text.startsWith('DATA_FILE:') ? "📎 Прикрепленный файл" : text;
+        if(broadcast) { sendSecurePacket('pin', { text: text }); }
+    }
+    function unpinMessage() { document.getElementById('pinned-area').style.display = 'none'; }
+
+    // --- Удаление Сообщений ---
+    function broadcastDelete(id) {
+        deleteMessageDOM(id);
+        sendSecurePacket('delete', { msgId: id });
+    }
+    function deleteMessageDOM(id) {
+        const el = document.getElementById(id);
+        if(el) el.remove();
+        history = history.filter(h => h.obj.id !== id);
+        saveHistoryToStorage();
+    }
+
+    // --- Реакции ---
+    function applyReactionDOM(msgId, reaction, user) {
+        const node = document.getElementById(msgId);
+        if(!node) return;
+        const rBar = node.querySelector('.reactions-bar');
+        let existing = rBar.querySelector(`[data-react="${reaction}"]`);
+        if(existing) {
+            let count = parseInt(existing.getAttribute('data-count')) + 1;
+            existing.setAttribute('data-count', count);
+            existing.textContent = `${reaction} ${count}`;
+            existing.classList.add('active');
+        } else {
+            const badge = document.createElement('span');
+            badge.className = "react-badge active";
+            badge.setAttribute('data-react', reaction);
+            badge.setAttribute('data-count', '1');
+            badge.textContent = `${reaction} 1`;
+            badge.onclick = () => sendReaction(msgId, reaction);
+            rBar.appendChild(badge);
+        }
+    }
+    async function sendReaction(msgId, reaction) {
+        applyReactionDOM(msgId, reaction, 'Me');
+        await sendSecurePacket('react', { msgId: msgId, reaction: reaction, user: document.getElementById('usernameInput').value });
+    }
+
+    // --- Модуль отправки файлов и Drag & Drop ---
+    const dropZone = document.getElementById('drop-zone');
+    window.addEventListener('dragover', (e) => { e.preventDefault(); document.getElementById('drag-overlay').style.display = 'flex'; });
+    dropZone.addEventListener('dragleave', () => { document.getElementById('drag-overlay').style.display = 'none'; });
+    window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        document.getElementById('drag-overlay').style.display = 'none';
+        if(e.dataTransfer.files.length > 0) { handleFileSelection(e.dataTransfer.files[0]); }
+    });
+    document.getElementById('hiddenFileInput').addEventListener('change', (e) => {
+        if(e.target.files.length > 0) handleFileSelection(e.target.files[0]);
+    });
+
+    // Перехват Ctrl+V для картинок из буфера
+    window.addEventListener('paste', (e) => {
+        const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+        for (let index in items) {
+            let item = items[index];
+            if (item.kind === 'file') { handleFileSelection(item.getAsFile()); }
+        }
+    });
+
+    function handleFileSelection(file) {
+        if(!conn || !conn.open) return;
+        
+        // Создаем временный элемент прогресс-бара
+        const wrap = document.getElementById('messages');
+        const progBox = document.createElement('div');
+        progBox.className = "msg system";
+        progBox.innerHTML = `<div>Отправка файла: ${escapeHtml(file.name)}</div><div class="progress-bar"><div class="progress-fill" id="upload-fill"></div></div>`;
+        wrap.appendChild(progBox);
+        
+        const reader = new FileReader();
+        reader.onprogress = (e) => {
+            if (e.lengthComputable) {
+                const percent = (e.loaded / e.total) * 100;
+                const fill = progBox.querySelector('#upload-fill');
+                if(fill) fill.style.width = percent + '%';
+            }
+        };
+        reader.onload = async (e) => {
+            const filePackage = { name: file.name, type: file.type, size: file.size, base64: e.target.result };
+            const encryptedText = 'DATA_FILE:' + JSON.stringify(filePackage);
+            
+            const msgObj = {
+                id: 'msg-' + Date.now(),
+                sender: document.getElementById('usernameInput').value,
+                color: document.getElementById('nickColorInput').value,
+                avatar: userAvatarBase64,
+                text: encryptedText,
+                ts: Date.now()
+            };
+            
+            progBox.remove(); // Удаляем лоадер
+            appendChatMessage(msgObj, true);
+            await sendSecurePacket('chat', msgObj);
+        };
+        reader.readAsDataURL(file);
+    }
+
+    // --- Вспомогательные утилиты / Интерфейс ---
+    function switchTab(id) {
+        document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        event.currentTarget.classList.add('active');
+    }
+
+    // Генерация эмодзи-грида
+    const grid = document.getElementById('emojiGrid');
+    emojis.forEach(emo => {
+        const s = document.createElement('span'); s.textContent = emo;
+        s.onclick = () => {
+            const activeMsg = document.querySelector('.msg:hover');
+            if(activeMsg) { sendReaction(activeMsg.id, emo); }
+            else { document.getElementById('msgInput').value += emo; document.getElementById('msgInput').focus(); }
+        };
+        grid.appendChild(s);
+    });
+
+    // Хелперы для макросов
+    function execCommand(cmd) { document.getElementById('msgInput').value = cmd; fireMessage(); }
+    function triggerGeo() {
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition((pos) => {
+                execCommand(`📍 Мои координаты: Широта ${pos.coords.latitude.toFixed(4)}, Долгота ${pos.coords.longitude.toFixed(4)}`);
+            }, () => appendSystemMessage("Браузер заблокировал доступ к геолокации."));
+        }
+    }
+
+    // Поиск
+    document.getElementById('searchBox').addEventListener('input', (e) => {
+        const query = e.target.value.toLowerCase();
+        document.querySelectorAll('.msg').forEach(m => {
+            if (m.classList.contains('system')) return;
+            const text = m.getAttribute('data-text') || '';
+            m.style.display = text.toLowerCase().includes(query) ? 'block' : 'none';
+        });
+    });
+
+    // Настройки аватара
+    document.getElementById('avatarFileInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if(file) {
+            const r = new FileReader();
+            r.onload = (evt) => {
+                userAvatarBase64 = evt.target.result;
+                document.getElementById('avatarPreview').src = userAvatarBase64;
+                saveSettings();
+            };
+            r.readAsDataURL(file);
+        }
+    });
+
+    // Управление ключами AES
+    function togglePasswordVisibility() {
+        const input = document.getElementById('cryptoKeyInput');
+        if(input.type === "password") { input.type = "text"; document.getElementById('togglePassBtn').textContent = "🔒"; }
+        else { input.type = "password"; document.getElementById('togglePassBtn').textContent = "👁️"; }
+    }
+    function generateRandomKey() {
+        const rKey = 'key-' + Math.random().toString(36).substring(2,10) + Math.random().toString(36).substring(2,10);
+        document.getElementById('cryptoKeyInput').value = rKey;
+        appendSystemMessage("Сгенерирован случайный мастер-ключ. Поделитесь им по защищенному каналу!");
+    }
+    function copyCryptoKey() {
+        navigator.clipboard.writeText(document.getElementById('cryptoKeyInput').value);
+        appendSystemMessage("Ключ шифрования скопирован в буфер.");
+    }
+
+    // Статистика
+    setInterval(() => {
+        if(!appStarted) return;
+        if(conn && conn.open) sendPacket({ type: 'ping', ts: Date.now() });
+        
+        // Время сессии
+        let diff = Math.floor((Date.now() - sessionStartTime)/1000);
+        let h = Math.floor(diff/3600).toString().padStart(2,'0');
+        let m = Math.floor((diff%3600)/60).toString().padStart(2,'0');
+        let s = (diff%60).toString().padStart(2,'0');
+        document.getElementById('stat-time').textContent = `⏱️ Время: ${h}:${m}:${s}`;
+    }, 4000);
+
+    function updateStatsUI() {
+        document.getElementById('stat-count').textContent = `💬 Сообщений: ${totalMessages}`;
+        document.getElementById('stat-traffic').textContent = `📦 Передано: ${(totalBytesTransferred / (1024*1024)).toFixed(2)} MB`;
+    }
+
+    function triggerNotification(title, text) {
+        if(document.getElementById('cfg-notify').checked && "Notification" in window && Notification.permission === "granted") {
+            new Notification(`CyberPeer: ${title}`, { body: text.startsWith('DATA_FILE:') ? "Отправил файл..." : text });
+        }
+        playSound(880, 'triangle', 0.15); // Звуковой пуш
+        if(navigator.vibrate) navigator.vibrate(100); // Вибрация на мобильных
+    }
+
+    // Контекстное меню по ПКМ
+    let selectedTextForCopy = "";
+    window.addEventListener('contextmenu', (e) => {
+        const selection = window.getSelection().toString();
+        if(selection) {
+            e.preventDefault();
+            selectedTextForCopy = selection;
+            const menu = document.getElementById('context-menu');
+            menu.style.display = 'block'; menu.style.left = e.clientX + 'px'; menu.style.top = e.clientY + 'px';
+        }
+    });
+    window.addEventListener('click', () => { document.getElementById('context-menu').style.display = 'none'; });
+    function copySelectedText() { navigator.clipboard.writeText(selectedTextForCopy); }
+
+    // Эффект Ripple (Волны) на кнопках
+    document.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', function(e) {
+            let x = e.clientX - e.target.getBoundingClientRect().left;
+            let y = e.clientY - e.target.getBoundingClientRect().top;
+            let ripples = document.createElement('span'); ripples.className = "ripple";
+            ripples.style.left = x + 'px'; ripples.style.top = y + 'px';
+            this.appendChild(ripples); setTimeout(() => { ripples.remove() }, 500);
+        });
+    });
+
+    // Темизация динамическая
+    document.getElementById('setting-theme').addEventListener('change', (e) => {
+        document.body.className = '';
+        if(e.target.value !== 'theme-green') document.body.classList.add(e.target.value);
+        saveSettings();
+    });
+    document.getElementById('setting-fontsize').addEventListener('change', (e) => {
+        document.documentElement.style.setProperty('--font-size', e.target.value);
+        saveSettings();
+    });
+
+    // --- Локальное хранилище данных (LocalStorage) ---
+    function saveSettings() {
+        const config = {
+            username: document.getElementById('usernameInput').value,
+            color: document.getElementById('nickColorInput').value,
+            theme: document.getElementById('setting-theme').value,
+            fontSize: document.getElementById('setting-fontsize').value,
+            avatar: userAvatarBase64,
+            anim: document.getElementById('cfg-anim').checked,
+            audio: document.getElementById('cfg-audio').checked,
+            notify: document.getElementById('cfg-notify').checked,
+            showtime: document.getElementById('cfg-showtime').checked
+        };
+        localStorage.setItem('cyberpeer_cfg', JSON.stringify(config));
+    }
+    
+    // Автосохранение при выходе из инпутов
+    document.getElementById('usernameInput').addEventListener('change', saveSettings);
+    document.getElementById('nickColorInput').addEventListener('change', saveSettings);
+    ['cfg-anim', 'cfg-audio', 'cfg-notify', 'cfg-showtime'].forEach(id => {
+        document.getElementById(id).addEventListener('change', saveSettings);
+    });
+
+    function loadSettings() {
+        const raw = localStorage.getItem('cyberpeer_cfg');
+        if(!raw) return;
+        try {
+            const config = JSON.parse(raw);
+            document.getElementById('usernameInput').value = config.username || "CyberUser";
+            document.getElementById('nickColorInput').value = config.color || "#20f3a0";
+            document.getElementById('setting-theme').value = config.theme || "theme-green";
+            document.getElementById('setting-fontsize').value = config.fontSize || "15px";
+            userAvatarBase64 = config.avatar || "";
+            if(userAvatarBase64) document.getElementById('avatarPreview').src = userAvatarBase64;
+            
+            document.getElementById('cfg-anim').checked = config.anim;
+            document.getElementById('cfg-audio').checked = config.audio;
+            document.getElementById('cfg-notify').checked = config.notify;
+            document.getElementById('cfg-showtime').checked = config.showtime;
+
+            // Применяем стили темы
+            document.body.className = '';
+            if(config.theme !== 'theme-green') document.body.classList.add(config.theme);
+            document.documentElement.style.setProperty('--font-size', config.fontSize);
+
+            // Загрузка сохраненной истории чата
+            loadHistoryFromStorage();
+        } catch(e) {}
+    }
+
+    function saveHistoryToStorage() { localStorage.setItem('cyberpeer_history', JSON.stringify(history)); }
+    function loadHistoryFromStorage() {
+        const raw = localStorage.getItem('cyberpeer_history');
+        if(!raw) return;
+        try {
+            const saved = JSON.parse(raw);
+            saved.forEach(h => appendChatMessage(h.obj, h.isMe));
+        } catch(e) {}
+    }
+    function clearHistory() { localStorage.removeItem('cyberpeer_history'); history = []; document.getElementById('messages').innerHTML = ''; totalMessages = 0; updateStatsUI(); }
+    
+    function exportHistory() {
+        const blob = new Blob([JSON.stringify(history, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = `chat-history-${Date.now()}.json`; a.click();
+    }
+    
+    document.getElementById('importFileInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+            try {
+                const parsed = JSON.parse(evt.target.result);
+                if(Array.isArray(parsed)) {
+                    clearHistory();
+                    history = parsed;
+                    saveHistoryToStorage();
+                    history.forEach(h => appendChatMessage(h.obj, h.isMe));
+                    appendSystemMessage("История успешно импортирована.");
+                }
+            } catch(err) { appendSystemMessage("Ошибка парсинга файла истории."); }
+        };
+        reader.readAsText(file);
+    });
+
+    function escapeHtml(str) { return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;"); }
+    function copyId() {
+        navigator.clipboard.writeText(document.getElementById('myIdDisplay').value);
+        const old = document.getElementById('myIdDisplay').value;
+        document.getElementById('myIdDisplay').value = "СКОПИРОВАНО! ✅";
+        setTimeout(() => { document.getElementById('myIdDisplay').value = old; }, 1200);
+    }
+</script>
+</body>
+</html>
